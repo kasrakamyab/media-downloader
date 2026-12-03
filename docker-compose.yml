@@ -112,6 +112,22 @@ services:
     healthcheck: *worker-health
     mem_limit: 256m
 
+  worker-twitter:
+    <<: *service
+    command: ["arq", "workers.twitter.worker.WorkerSettings"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      NO_PROXY: localhost,127.0.0.1,redis,telegram-bot-api
+      no_proxy: localhost,127.0.0.1,redis,telegram-bot-api
+      WORKER_CONCURRENCY: ${X_CONCURRENCY:-4}
+      COOKIE_STATE_DIR: /state  # keeps cookie rotations; see core/extractors.cookie_copy
+    volumes:
+      - ./secrets:/secrets:ro
+      - cookie-state:/state
+    healthcheck: *worker-health
+    # yt-dlp merges video + audio with ffmpeg; X videos go up to 4K.
+    mem_limit: 512m
+
   # Step 9: self-hosted Bot API server lifts the upload cap from 50 MB to 2 GB.
   # Needs TELEGRAM_API_ID / TELEGRAM_API_HASH from https://my.telegram.org and
   # TELEGRAM_API_URL=http://telegram-bot-api:8081 in .env. See docs/deploy.md.

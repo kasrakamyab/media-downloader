@@ -22,6 +22,7 @@ LABEL = {
     Platform.YOUTUBE: "YouTube",
     Platform.INSTAGRAM: "Instagram",
     Platform.PINTEREST: "Pinterest",
+    Platform.TWITTER: "X",
 }
 
 
@@ -29,6 +30,7 @@ COOKIES_VAR = {
     Platform.YOUTUBE: "YT_COOKIES_FILE",
     Platform.INSTAGRAM: "IG_COOKIES_FILE",
     Platform.PINTEREST: "PIN_COOKIES_FILE",
+    Platform.TWITTER: "X_COOKIES_FILE",
 }
 
 

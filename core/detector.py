@@ -3,7 +3,9 @@
 Normalisation makes the cache key stable: short links are expanded where the mapping is
 static (youtu.be, instagr.am), tracking parameters are dropped, trailing slashes trimmed.
 `pin.it` links can't be expanded without a network call, so they are kept and the
-Pinterest worker resolves them before extraction.
+Pinterest worker resolves them before extraction. X / Twitter posts normalise to
+`https://x.com/i/status/<id>`: the id is the post, the username in a link can vary in case
+or be stale after a rename.
 """
 
 from __future__ import annotations
@@ -55,6 +57,22 @@ _PINTEREST_HOST = re.compile(
 )
 _PINTEREST_PATH = re.compile(r"^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$")  # user/board
 _PINTEREST_NOT_BOARD = {"pin", "search", "ideas", "today", "settings", "login", "videos"}
+
+# x.com, twitter.com and the embed-fixer mirrors people paste in chats (fxtwitter, vxtwitter,
+# fixupx …): all of them carry the same /<user>/status/<id> path.
+_TWITTER_HOSTS = {
+    "x.com",
+    "twitter.com",
+    "mobile.x.com",
+    "mobile.twitter.com",
+    "fxtwitter.com",
+    "vxtwitter.com",
+    "fixupx.com",
+    "fixvx.com",
+    "twittpr.com",
+    "nitter.net",
+}
+_TWITTER_PATH = re.compile(r"^/(?:i/web|i|[A-Za-z0-9_]{1,15})/status(?:es)?/(\d{1,20})(?:/|$)")
 
 _URL_IN_TEXT = re.compile(r"(?:https?://|www\.)[^\s<>\"']+", re.IGNORECASE)
 
@@ -142,6 +160,15 @@ def detect(raw: str) -> Detected:
             raise UnsupportedURL(raw)
         norm = "https://www.pinterest.com" + path.rstrip("/") + "/"
         return Detected(Platform.PINTEREST, norm)
+
+    # --- X / Twitter -----------------------------------------------------------------
+    if host.startswith("www."):
+        host = host[4:]
+    if host in _TWITTER_HOSTS:
+        m = _TWITTER_PATH.match(path)
+        if not m:
+            raise UnsupportedURL(raw)
+        return Detected(Platform.TWITTER, f"https://x.com/i/status/{m.group(1)}")
 
     raise UnsupportedURL(raw)
 

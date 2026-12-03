@@ -22,6 +22,7 @@ from gateway.handlers import (
     on_text,
     pending_key,
     probe_key,
+    unavailable_text,
 )
 from tests.fakes import FakeBot, FakeMessage, FakeQuery
 
@@ -206,7 +207,14 @@ async def test_open_breaker_refuses(arq, deps) -> None:
     await b.record_failure(Platform.INSTAGRAM)
     m = FakeMessage("https://pin.it/abc")
     await on_text(m, **deps)
-    assert m.answers[0] == "Pinterest is temporarily unavailable. YouTube still works."
+    assert m.answers[0] == "Pinterest is temporarily unavailable. YouTube and X still work."
+
+
+async def test_unavailable_text_lists_three() -> None:
+    others = [Platform.YOUTUBE, Platform.INSTAGRAM, Platform.TWITTER]
+    assert unavailable_text(Platform.PINTEREST, others) == (
+        "Pinterest is temporarily unavailable. YouTube, Instagram and X still work."
+    )
 
 
 async def test_active_limit(arq, deps) -> None:

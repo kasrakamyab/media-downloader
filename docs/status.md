@@ -24,6 +24,7 @@ to be run from a machine with network access (`make dev`, send the bot a link).
 | G2 | `/settings` for group admins: auto-download, max quality, platforms | done — needs a live check |
 | G3 | Per-group hourly limit and in-flight cap (fairness), silent refusals in auto mode | done |
 | G4 | `/stats` split private vs group, group counts, docs | done |
+| 15 | X (Twitter) worker: yt-dlp, gallery-dl, FxTwitter fallback | done — live-checked from the server |
 
 See `docs/groups.md` for the group-chat behaviour and BotFather settings.
 

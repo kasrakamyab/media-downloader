@@ -372,6 +372,7 @@ def build_worker_settings(
             Platform.YOUTUBE: settings.yt_cookies_file,
             Platform.INSTAGRAM: settings.ig_cookies_file,
             Platform.PINTEREST: settings.pin_cookies_file,
+            Platform.TWITTER: settings.x_cookies_file,
         }[platform]
         if cookies and not await asyncio.to_thread(Path(cookies).is_file):
             log.error("cookies_file_missing", platform=platform, path=cookies)

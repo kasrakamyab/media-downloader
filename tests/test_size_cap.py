@@ -66,6 +66,9 @@ def fake_ytdlp(monkeypatch):
             out.write_bytes(b"\0" * sizes[rung])
             return {"id": "H1x8xHHG4GU", "ext": "mp4", "width": 720, "height": 1280}
 
+        def process_ie_result(self, info, download=True):
+            return info
+
         def sanitize_info(self, info):
             return info
 
@@ -110,3 +113,96 @@ def test_caption_resolution_is_the_short_side_of_the_chosen_stream() -> None:
     assert from_ytdlp(info).format == "mp4 720p"
     assert from_ytdlp({"ext": "mp4", "width": 1920, "height": 1080}).format == "mp4 1080p"
     assert from_ytdlp({"ext": "mp4", "height": 480}).format == "mp4 480p"
+
+
+def test_estimated_size() -> None:
+    from core.extractors import estimated_size
+
+    pair = {"requested_formats": [{"filesize": 10}, {"filesize_approx": 5}]}
+    assert estimated_size(pair) == 15
+    assert estimated_size({"filesize_approx": 7}) == 7
+    assert estimated_size({"requested_formats": [{"filesize": 10}, {}]}) is None
+    assert estimated_size({"_type": "playlist", "entries": [{"filesize": 3}]}) == 3
+
+
+async def test_clearly_oversized_estimate_skips_the_download(
+    monkeypatch, settings, tmp_path: Path
+) -> None:
+    """An HLS stream estimated far over the cap is never fetched (X: a 1.3 GB launch video
+    used to be downloaded on every rung before being thrown away)."""
+    downloads: list[str] = []
+
+    class YoutubeDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download=False):
+            assert download is False
+            first = self.opts["format_sort"][0]
+            rung = "audio" if first == "abr" else first.split(":")[1] + "p"
+            approx = {"720p": 900 * MB, "480p": 400 * MB, "360p": 30 * MB}.get(rung, 5 * MB)
+            return {"id": "v", "ext": "mp4", "filesize_approx": approx, "_rung": rung}
+
+        def process_ie_result(self, info, download=True):
+            downloads.append(info["_rung"])
+            out = Path(self.opts["outtmpl"]).parent / "v.mp4"
+            out.write_bytes(b"\0" * (info["filesize_approx"] // 1000))
+            return info
+
+        def sanitize_info(self, info):
+            return info
+
+    mod = types.ModuleType("yt_dlp")
+    mod.YoutubeDL = YoutubeDL
+    mod.utils = types.SimpleNamespace(DownloadError=RuntimeError, parse_bytes=lambda s: 1)
+    monkeypatch.setitem(sys.modules, "yt_dlp", mod)
+    settings.max_file_mb = 48
+    dest = tmp_path / "j"
+    dest.mkdir()
+    got = await ytdlp_download("https://x.com/i/status/1", dest, Quality.BEST, settings)
+    assert downloads == ["360p"]  # 720p and 480p were judged by their estimate alone
+    assert [f.name for f in got.files] == ["v.mp4"]
+
+
+async def test_too_large_survives_a_missing_audio_track(monkeypatch, settings, tmp_path) -> None:
+    """X: every video rung is too big and there is no audio-only track to fall back on."""
+
+    class DownloadError(Exception):
+        pass
+
+    class YoutubeDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download=False):
+            if self.opts["format_sort"][0] == "abr":
+                raise DownloadError("ERROR: [twitter] 1: Requested format is not available")
+            return {"id": "v", "ext": "mp4", "filesize_approx": 900 * MB}
+
+        def process_ie_result(self, info, download=True):
+            raise AssertionError("nothing should be downloaded")
+
+        def sanitize_info(self, info):
+            return info
+
+    mod = types.ModuleType("yt_dlp")
+    mod.YoutubeDL = YoutubeDL
+    mod.utils = types.SimpleNamespace(DownloadError=DownloadError, parse_bytes=lambda s: 1)
+    monkeypatch.setitem(sys.modules, "yt_dlp", mod)
+    settings.max_file_mb = 48
+    (tmp_path / "j").mkdir()
+    with pytest.raises(ExtractError) as e:
+        await ytdlp_download("https://x.com/i/status/1", tmp_path / "j", Quality.BEST, settings)
+    assert e.value.code is ErrorCode.TOO_LARGE

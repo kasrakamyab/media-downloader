@@ -66,7 +66,7 @@ def test_apply_transitions() -> None:
         s = apply(s, "maxq", "")
     assert s.max_quality is Quality.BEST  # cycled back
     s = apply(s, "plat", "instagram")
-    assert s.platforms == [Platform.YOUTUBE, Platform.PINTEREST]
+    assert s.platforms == [Platform.YOUTUBE, Platform.PINTEREST, Platform.TWITTER]
     s = apply(s, "plat", "instagram")
     assert s.platforms == list(Platform)  # order restored
     assert apply(s, "plat", "tiktok") == s and apply(s, "bogus", "") == s
@@ -79,7 +79,7 @@ def test_render_and_keyboard() -> None:
     kb = keyboard(GROUP, s)
     labels = [b.text for row in kb.inline_keyboard for b in row]
     assert labels[0] == "Auto-download: ON" and labels[1] == "Max quality: 720p ▸"
-    assert labels[2:5] == ["✅ YouTube", "⬜ Instagram", "⬜ Pinterest"]
+    assert labels[2:6] == ["✅ YouTube", "⬜ Instagram", "⬜ Pinterest", "⬜ X"]
     assert kb.inline_keyboard[2][1].callback_data == f"gs:{GROUP}:plat:instagram"
 
 
