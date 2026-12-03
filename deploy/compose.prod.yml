@@ -53,6 +53,9 @@ services:
       WORKER_CONCURRENCY: ${X_CONCURRENCY:-4}
       LOG_JSON: "true"
 
+  telegram-bot-api:
+    <<: *prod
+
   caddy:
     <<: *prod
     image: caddy:2-alpine

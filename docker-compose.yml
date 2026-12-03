@@ -79,6 +79,7 @@ services:
     volumes:
       - ./secrets:/secrets:ro
       - cookie-state:/state
+      - jobs:/tmp/jobs  # shared with telegram-bot-api, which reads file:// paths from it
     healthcheck: *worker-health
     mem_limit: 1536m
 
@@ -94,6 +95,7 @@ services:
     volumes:
       - ./secrets:/secrets:ro
       - cookie-state:/state
+      - jobs:/tmp/jobs  # shared with telegram-bot-api, which reads file:// paths from it
     healthcheck: *worker-health
     mem_limit: 384m
 
@@ -109,6 +111,7 @@ services:
     volumes:
       - ./secrets:/secrets:ro
       - cookie-state:/state
+      - jobs:/tmp/jobs  # shared with telegram-bot-api, which reads file:// paths from it
     healthcheck: *worker-health
     mem_limit: 256m
 
@@ -124,27 +127,35 @@ services:
     volumes:
       - ./secrets:/secrets:ro
       - cookie-state:/state
+      - jobs:/tmp/jobs  # shared with telegram-bot-api, which reads file:// paths from it
     healthcheck: *worker-health
     # yt-dlp merges video + audio with ffmpeg; X videos go up to 4K.
     mem_limit: 512m
 
-  # Step 9: self-hosted Bot API server lifts the upload cap from 50 MB to 2 GB.
-  # Needs TELEGRAM_API_ID / TELEGRAM_API_HASH from https://my.telegram.org and
-  # TELEGRAM_API_URL=http://telegram-bot-api:8081 in .env. See docs/deploy.md.
+  # Step 9 / 16: self-hosted Bot API server lifts the upload cap from 50 MB to 2000 MB.
+  # Needs TELEGRAM_API_ID / TELEGRAM_API_HASH from https://my.telegram.org and, in .env,
+  # TELEGRAM_API_URL=http://telegram-bot-api:8081 plus TELEGRAM_API_LOCAL=true. In --local
+  # mode workers pass file:// paths from the shared `jobs` volume: nothing is uploaded over
+  # HTTP, the server streams the file to Telegram itself. See docs/deploy.md.
   telegram-bot-api:
     image: aiogram/telegram-bot-api:latest
     profiles: ["bigfiles"]
+    restart: unless-stopped
     environment:
       # Compose interpolates these even when the profile is off, so no `:?` here; the
       # image itself refuses to start without them.
       TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
       TELEGRAM_LOCAL: "1"
+    expose:
+      - "8081"
     volumes:
       - bot-api-data:/var/lib/telegram-bot-api
+      - jobs:/tmp/jobs:ro  # same path as in the workers, so file:// URIs resolve
     mem_limit: 256m
 
 volumes:
   redis-data:
   bot-api-data:
   cookie-state:
+  jobs:
