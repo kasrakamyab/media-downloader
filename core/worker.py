@@ -342,16 +342,28 @@ def build_worker_settings(
             await asyncio.sleep(interval)
 
     async def janitor(ctx: dict[str, Any]) -> None:
-        removed = await asyncio.to_thread(janitor_sweep, Path(settings.job_dir))
+        # Never younger than a job may live: a big download or upload is still running.
+        max_age = max(600, settings.job_timeout_s + 120)
+        removed = await asyncio.to_thread(janitor_sweep, Path(settings.job_dir), max_age)
         if removed:
             log.info("janitor_removed", folders=removed)
 
     async def on_startup(ctx: dict[str, Any]) -> None:
         configure_logging(settings.log_level, settings.log_json)
         await asyncio.to_thread(Path(settings.job_dir).mkdir, parents=True, exist_ok=True)
-        bot = make_bot(settings.bot_token, settings.telegram_api_url, settings.telegram_proxy)
+        bot = make_bot(
+            settings.bot_token,
+            settings.telegram_api_url,
+            settings.telegram_proxy,
+            local=settings.telegram_api_local,
+        )
         ctx["bot"] = bot
-        ctx["sender"] = TelegramSender(bot, settings.upload_timeout, settings.upload_seconds_per_mb)
+        ctx["sender"] = TelegramSender(
+            bot,
+            settings.upload_timeout,
+            settings.upload_seconds_per_mb,
+            local_files=settings.telegram_api_local and bool(settings.telegram_api_url),
+        )
         ctx["cache"] = FileCache(ctx["redis"], settings.cache_ttl_days)
         ctx["limits"] = UserLimits(
             ctx["redis"],
@@ -400,13 +412,11 @@ def build_worker_settings(
             await bot.session.close()
         log.info("worker_stopped", platform=platform)
 
-    attempts = 1 + max(settings.transient_retries, 0)
-    per_attempt = settings.extract_timeout + settings.download_timeout + settings.retry_backoff
-
     class WorkerSettings:
         # arq registers by qualname, so name the job function explicitly: the gateway
         # enqueues JOB_FUNCTION and every platform worker must answer to it.
-        functions = [func(process_job, name=JOB_FUNCTION, timeout=attempts * per_attempt + 60)]
+        # The upload counts too: before, a slow 48 MB upload could outlive the job timeout.
+        functions = [func(process_job, name=JOB_FUNCTION, timeout=settings.job_timeout_s)]
         if prober is not None:
             # Probes are short and the gateway awaits their result, so keep it briefly.
             functions.append(

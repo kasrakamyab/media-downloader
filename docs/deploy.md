@@ -81,18 +81,41 @@ docker compose -f docker-compose.yml -f deploy/compose.prod.yml up -d
 Cron it daily and set `BACKUP_DEST`. Losing Redis only loses the `file_id` cache and
 counters; the bot keeps working.
 
-## Large files (step 9)
+## Large files (steps 9 and 16)
 
-The public Bot API caps uploads at 50 MB. To go to 2 GB, run the self-hosted Bot API server:
+The public Bot API caps uploads at 50 MB, and every upload goes over HTTP from the worker.
+The self-hosted Bot API server lifts the cap to 2000 MB. In `--local` mode the workers don't
+upload at all: they hand the server a `file:///tmp/jobs/<job>/<file>` path on the shared `jobs`
+volume, and the server streams it to Telegram itself.
 
 1. Get `api_id` / `api_hash` at https://my.telegram.org → API development tools.
-2. In `.env`: `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_API_URL=http://telegram-bot-api:8081`,
-   `MAX_FILE_MB=500`.
-3. Log the bot out of the public server once: `curl https://api.telegram.org/bot<TOKEN>/logOut`
-   (you can't use both at the same time).
-4. `docker compose --profile bigfiles -f docker-compose.yml -f deploy/compose.prod.yml up -d`.
+2. In `.env`:
+   ```
+   TELEGRAM_API_ID=...
+   TELEGRAM_API_HASH=...
+   TELEGRAM_API_URL=http://telegram-bot-api:8081
+   TELEGRAM_API_LOCAL=true
+   MAX_FILE_MB=2000
+   DOWNLOAD_TIMEOUT=900     # a 2 GB download at ~3 MB/s
+   UPLOAD_TIMEOUT=1800
+   UPLOAD_SECONDS_PER_MB=1
+   MIN_FREE_GB=6            # refuse new jobs before big ones fill the disk
+   COMPOSE_PROFILES=bigfiles
+   ```
+3. Start the server, then log the bot out of the public server once (it can't be on both;
+   moving back later means `logOut` on the local server and waiting 10 minutes):
+   ```
+   docker compose -f docker-compose.yml -f deploy/compose.prod.yml up -d telegram-bot-api
+   curl https://api.telegram.org/bot<TOKEN>/logOut
+   docker compose -f docker-compose.yml -f deploy/compose.prod.yml up -d
+   ```
+   The gateway sets its webhook again on start, now through the local server.
+4. Check: `docker compose exec worker-youtube ls -ld /tmp/jobs` shows `bot bot`. The volume
+   takes that owner from the image when it is first created; if it shows `root`, run
+   `docker compose exec -u root worker-youtube chown bot:bot /tmp/jobs`.
 
-Workers upload to the local server over HTTP; nothing else changes.
+Disk: a job holds its files until the upload ends, so the worst case is MAX_FILE_MB times
+the number of jobs running at once. MIN_FREE_GB refuses new jobs before the disk fills.
 
 ## Logs and alerts (step 12)
 

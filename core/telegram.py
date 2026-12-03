@@ -35,12 +35,15 @@ PHOTO_MAX_BYTES = 10 * 1024 * 1024  # Telegram compresses photos; above this sen
 MEDIA_GROUP_MAX = 10
 
 
-def make_bot(token: str, api_url: str | None = None, proxy: str | None = None) -> Bot:
-    """Bot client. `api_url` points at a self-hosted Bot API server; `proxy` (http:// or
-    socks5://) routes Bot API traffic through a proxy for networks where Telegram is blocked."""
+def make_bot(
+    token: str, api_url: str | None = None, proxy: str | None = None, *, local: bool = False
+) -> Bot:
+    """Bot client. `api_url` points at a self-hosted Bot API server (`local`: started with
+    --local); `proxy` (http:// or socks5://) routes Bot API traffic through a proxy for
+    networks where Telegram is blocked."""
     kwargs: dict = {}
     if api_url:
-        kwargs["api"] = TelegramAPIServer.from_base(api_url.rstrip("/"))
+        kwargs["api"] = TelegramAPIServer.from_base(api_url.rstrip("/"), is_local=local)
     if proxy:
         kwargs["proxy"] = proxy
     session = AiohttpSession(**kwargs) if kwargs else None
@@ -168,11 +171,22 @@ def _sizes(files: list[Path]) -> list[int]:
 
 class TelegramSender:
     def __init__(
-        self, bot: Bot, upload_timeout: int = 600, upload_seconds_per_mb: float = 8.0
+        self,
+        bot: Bot,
+        upload_timeout: int = 600,
+        upload_seconds_per_mb: float = 8.0,
+        *,
+        local_files: bool = False,
     ) -> None:
         self.bot = bot
         self.upload_timeout = upload_timeout
         self.upload_seconds_per_mb = upload_seconds_per_mb
+        # A --local Bot API server reads the file itself from the shared job folder: no
+        # multipart upload through aiohttp, and the 50 MB cap becomes 2000 MB.
+        self.local_files = local_files
+
+    def _input(self, f: Path) -> FSInputFile | str:
+        return f.resolve().as_uri() if self.local_files else FSInputFile(f)
 
     def _timeout(self, size_bytes: int) -> int:
         return upload_timeout_for(size_bytes, self.upload_seconds_per_mb, self.upload_timeout)
@@ -246,7 +260,7 @@ class TelegramSender:
         media = []
         for i, (f, k) in enumerate(zip(files, kinds, strict=True)):
             cap = caption if i == 0 else None
-            inp = FSInputFile(f)
+            inp = self._input(f)
             media.append(
                 InputMediaPhoto(media=inp, caption=cap)
                 if k == "photo"
@@ -260,7 +274,7 @@ class TelegramSender:
     async def _send_one(
         self, chat_id: int, f: Path, kind: str, caption: str | None, size: int, where: dict
     ) -> Message:
-        inp = FSInputFile(f)
+        inp = self._input(f)
         timeout = self._timeout(size)
         try:
             if kind == "photo":

@@ -108,3 +108,63 @@ async def test_job_reports_upload_failed(redis, settings) -> None:
     assert await redis.get("limits:active:2") is None  # slot released
     assert await redis.hget("stats:youtube", "error:UPLOAD_FAILED") == b"1"
     assert await redis.zcard("breaker:fail:youtube") == 0  # not the platform's fault
+
+
+# ---- self-hosted Bot API server in --local mode (step 16) --------------------------------
+
+
+class _RecordingBot:
+    def __init__(self) -> None:
+        self.inputs: list[object] = []
+
+    def __getattr__(self, name):
+        if not name.startswith("send_"):
+            raise AttributeError(name)
+
+        async def send(chat_id, *a, **kw):
+            if name == "send_media_group":
+                self.inputs.extend(m.media for m in kw["media"])
+                n = len(kw["media"])
+                return [SimpleNamespace(video=SimpleNamespace(file_id="g"), photo=None)] * n
+            self.inputs.append(a[0])
+            return SimpleNamespace(video=SimpleNamespace(file_id="v"), photo=None)
+
+        return send
+
+
+async def test_local_mode_sends_file_uris(tmp_path: Path) -> None:
+    a, b = tmp_path / "a.mp4", tmp_path / "b.mp4"
+    a.write_bytes(b"x")
+    b.write_bytes(b"y")
+    bot = _RecordingBot()
+    sender = TelegramSender(bot, local_files=True)  # type: ignore[arg-type]
+    await sender.send_files(1, [a], None)
+    await sender.send_files(1, [a, b], None)
+    assert bot.inputs == [a.resolve().as_uri(), a.resolve().as_uri(), b.resolve().as_uri()]
+    assert all(str(i).startswith("file:///") for i in bot.inputs)
+
+
+async def test_remote_mode_still_uploads(tmp_path: Path) -> None:
+    from aiogram.types import FSInputFile
+
+    f = tmp_path / "a.mp4"
+    f.write_bytes(b"x")
+    bot = _RecordingBot()
+    await TelegramSender(bot).send_files(1, [f], None)  # type: ignore[arg-type]
+    assert isinstance(bot.inputs[0], FSInputFile)
+
+
+def test_job_timeout_covers_the_upload(settings) -> None:
+    settings.upload_timeout = 1800
+    settings.download_timeout = 900
+    # 2 attempts x (extract 2 + download 900 + backoff 2) + upload 1800 + 60
+    assert settings.job_timeout_s == 2 * (2 + 900 + 2) + 1800 + 60
+
+
+def test_make_bot_local_flag() -> None:
+    from core.telegram import make_bot
+
+    bot = make_bot("123:abc", "http://telegram-bot-api:8081", local=True)
+    assert bot.session.api.is_local
+    assert bot.session.api.api_url("123:abc", "getMe").startswith("http://telegram-bot-api:8081/")
+    assert not make_bot("123:abc", "http://telegram-bot-api:8081").session.api.is_local

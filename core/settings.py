@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     bot_token: str = Field(default="", alias="BOT_TOKEN")
     redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
     telegram_api_url: str | None = Field(default=None, alias="TELEGRAM_API_URL")
+    # The self-hosted Bot API server runs with --local and shares the job folder: workers
+    # then hand it a file:// path instead of uploading over HTTP, and the cap is 2000 MB.
+    telegram_api_local: bool = Field(default=False, alias="TELEGRAM_API_LOCAL")
     # Proxies: TELEGRAM_PROXY for the Bot API (http://, socks5://), DOWNLOAD_PROXY for
     # yt-dlp / gallery-dl / short-link resolution. Both optional and independent.
     telegram_proxy: str | None = Field(default=None, alias="TELEGRAM_PROXY")
@@ -113,6 +116,13 @@ class Settings(BaseSettings):
     @property
     def max_file_bytes(self) -> int:
         return self.max_file_mb * 1024 * 1024
+
+    @property
+    def job_timeout_s(self) -> int:
+        """The longest one job may run: every extract attempt, then the upload."""
+        attempts = 1 + max(self.transient_retries, 0)
+        per_attempt = self.extract_timeout + self.download_timeout + self.retry_backoff
+        return int(attempts * per_attempt + self.upload_timeout + 60)
 
     @property
     def admin_id_set(self) -> set[int]:
