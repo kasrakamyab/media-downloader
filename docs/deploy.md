@@ -110,6 +110,9 @@ volume, and the server streams it to Telegram itself.
    docker compose -f docker-compose.yml -f deploy/compose.prod.yml up -d
    ```
    The gateway sets its webhook again on start, now through the local server.
+   Set `WEBHOOK_URL=http://gateway:8080/webhook` first: in local mode the Bot API server may
+   call a plain-HTTP address on the Docker network, and containers on this host can't reach
+   the server's own public address (the connection is reset), so the public URL fails.
 4. Check: `docker compose exec worker-youtube ls -ld /tmp/jobs` shows `bot bot`. The volume
    takes that owner from the image when it is first created; if it shows `root`, run
    `docker compose exec -u root worker-youtube chown bot:bot /tmp/jobs`.

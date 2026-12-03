@@ -25,7 +25,7 @@ to be run from a machine with network access (`make dev`, send the bot a link).
 | G3 | Per-group hourly limit and in-flight cap (fairness), silent refusals in auto mode | done |
 | G4 | `/stats` split private vs group, group counts, docs | done |
 | 15 | X (Twitter) worker: yt-dlp, gallery-dl, FxTwitter fallback | done — live-checked from the server |
-| 16 | Files up to 2 GB: local Bot API server, file:// sends, job timeout covers the upload | done — needs the server switch-over |
+| 16 | Files up to 2 GB: local Bot API server, file:// sends, job timeout covers the upload | done — live on the server since 2026-12-03 |
 
 See `docs/groups.md` for the group-chat behaviour and BotFather settings.
 
