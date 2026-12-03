@@ -331,10 +331,15 @@ def _title(page: str) -> str:
     return html.unescape(m.group(1)).strip() if m else ""
 
 
-async def download_items(items: list[EmbedItem], dest: Path, settings: Settings) -> list[Path]:
+async def download_items(
+    items: list[EmbedItem],
+    dest: Path,
+    settings: Settings,
+    referer: str = "https://www.instagram.com/",
+) -> list[Path]:
     """Stream each CDN URL into dest with the size cap enforced while reading."""
     timeout = aiohttp.ClientTimeout(total=settings.download_timeout)
-    headers = {"User-Agent": USER_AGENT, "Referer": "https://www.instagram.com/"}
+    headers = {"User-Agent": USER_AGENT, "Referer": referer}
     out: list[Path] = []
     try:
         async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:

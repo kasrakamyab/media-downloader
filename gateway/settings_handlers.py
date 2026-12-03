@@ -27,6 +27,7 @@ LABEL = {
     Platform.YOUTUBE: "YouTube",
     Platform.INSTAGRAM: "Instagram",
     Platform.PINTEREST: "Pinterest",
+    Platform.TWITTER: "X",
 }
 
 # Telegram posts on behalf of anonymous admins with this user id and sender_chat = the group.

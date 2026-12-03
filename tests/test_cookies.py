@@ -74,6 +74,11 @@ def fake_ytdlp(monkeypatch, tmp_path: Path):
                 self.download([url])
             return {"title": "t", "formats": [], "ext": "mp4"}
 
+        def process_ie_result(self, info, download=True):
+            if download:
+                self.download([info.get("webpage_url", "")])
+            return info
+
         def sanitize_info(self, info):
             return dict(info)
 

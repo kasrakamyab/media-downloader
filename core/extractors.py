@@ -175,7 +175,10 @@ _LOGIN_RE = re.compile(
 )
 # Checked before the login words: "Private video. Sign in if you've been granted access"
 # is about the post, not about our session.
-_PRIVATE_STRONG_RE = re.compile(r"private|members-only|age[- ]restricted", re.IGNORECASE)
+# "protected tweet" (X) also says "Use --cookies", but it is the account's choice, not ours.
+_PRIVATE_STRONG_RE = re.compile(
+    r"private|members-only|age[- ]restricted|protected tweet", re.IGNORECASE
+)
 _PRIVATE_RE = re.compile(
     r"not available|requested content is not available|unavailable|removed|404|not found|403",
     re.IGNORECASE,
@@ -189,6 +192,8 @@ _NET_RE = re.compile(
 
 
 NO_FORMAT = "requested format is not available"
+# yt-dlp on an X post that only has photos: no rung will ever match, stop the ladder.
+NO_VIDEO = "no video could be found"
 _JS_RE = re.compile(
     r"deno|node|javascript runtime|js runtime|jsi|challenge|signature|n function|nsig|"
     r"ejs|remote component",
@@ -258,7 +263,9 @@ def ytdlp_format(quality: Quality) -> str:
     m4a and no muxed format) before falling back to a muxed file. The size rung is applied
     through `ytdlp_sort`, not here, so vertical videos aren't judged by their height."""
     if quality == Quality.AUDIO:
-        return "ba[ext=m4a]/ba/b"
+        # No "/b" fallback: on a source without an audio-only track (X) it picked the
+        # *best* muxed video, the largest file of all, as the last rung of the ladder.
+        return "ba[ext=m4a]/ba"
     return "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b/bv*"
 
 
@@ -304,6 +311,27 @@ def ytdlp_common_opts(settings: Settings, cookies: str | None) -> dict:
     return opts
 
 
+# An estimate (filesize_approx = bitrate x duration) is rough; only skip a rung when it is
+# clearly over the cap. The exact size is still checked after the download.
+ESTIMATE_SLACK = 1.2
+
+
+def estimated_size(info: dict) -> int | None:
+    """What the selected format(s) of one video should weigh, from yt-dlp's own figures:
+    exact `filesize` where known, else `filesize_approx`. None when any part is unknown."""
+    if info.get("_type") == "playlist":
+        entries = info.get("entries") or []
+        info = entries[0] if entries and isinstance(entries[0], dict) else {}
+    parts = info.get("requested_formats") or [info]
+    total = 0
+    for f in parts:
+        size = f.get("filesize") or f.get("filesize_approx")
+        if not size:
+            return None
+        total += int(size)
+    return total
+
+
 def _ytdlp_once(
     url: str, dest: Path, quality: Quality, settings: Settings, cookies: str | None
 ) -> tuple[list[Path], dict]:
@@ -329,7 +357,16 @@ def _ytdlp_once(
             if jar:
                 opts["cookiefile"] = jar
             with yt_dlp.YoutubeDL(opts) as ydl:
-                raw = ydl.extract_info(url, download=True)
+                # Resolve and select first, download second: segmented streams (HLS, as on
+                # X and many YouTube formats) carry no exact size, so max_filesize can't stop
+                # them and a 1 GB stream would be fetched only to be thrown away.
+                raw = ydl.extract_info(url, download=False)
+                est = estimated_size(raw) if raw else None
+                if est and est > settings.max_file_bytes * ESTIMATE_SLACK:
+                    raise ExtractError(
+                        ErrorCode.TOO_LARGE, f"{quality}: ~{est} B estimated, over size cap"
+                    )
+                raw = ydl.process_ie_result(raw, download=True) if raw else raw
                 info = ydl.sanitize_info(raw) if raw else {}
     except yt_dlp.utils.DownloadError as e:
         detail = str(e)
@@ -368,8 +405,12 @@ async def ytdlp_download(
                 ErrorCode.RATE_LIMITED,
             }:
                 raise
+            if NO_VIDEO in e.detail.lower():
+                raise
             if NO_FORMAT in e.detail.lower():
                 log.info("no_matching_format", url=url, rung=rung, selector=ytdlp_format(rung))
+                if last is not None and last.code == ErrorCode.TOO_LARGE:
+                    continue  # e.g. no audio-only track after every video rung was too big
             last = e
             continue
         if files:

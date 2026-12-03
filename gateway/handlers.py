@@ -56,6 +56,7 @@ PLATFORM_LABEL = {
     Platform.YOUTUBE: "YouTube",
     Platform.INSTAGRAM: "Instagram",
     Platform.PINTEREST: "Pinterest",
+    Platform.TWITTER: "X",
 }
 # Platforms whose worker answers probes; the others have one quality and skip the keyboard.
 PROBE_PLATFORMS = {Platform.YOUTUBE}
@@ -65,12 +66,14 @@ GONE_STATUSES = {"left", "kicked"}
 
 WORKING = "⏳ Working on it…"
 HELP = (
-    "Send me a <b>YouTube</b>, <b>Instagram</b> or <b>Pinterest</b> link and I'll reply with "
+    "Send me a <b>YouTube</b>, <b>Instagram</b>, <b>Pinterest</b> or <b>X</b> link and I'll reply "
+    "with "
     "the video or pictures.\n\n"
     "• YouTube: videos and Shorts; pick a quality from the menu, or I choose the best one "
     "under the size limit after {choice}s\n"
     "• Instagram: public posts, reels and carousels (up to 10 items)\n"
-    "• Pinterest: pins and short boards (up to 10 items)\n\n"
+    "• Pinterest: pins and short boards (up to 10 items)\n"
+    "• X (Twitter): videos, GIFs and photos from public posts\n\n"
     "Add <code>audio</code> after a YouTube link to skip the menu and get just the sound.\n\n"
     "In groups I only act when asked: <code>/dl &lt;link&gt;</code>, reply to a message that "
     "has a link with <code>/dl</code>, or mention me with the link.\n\n"
@@ -211,7 +214,8 @@ def unavailable_text(platform: Platform, others_up: list[Platform]) -> str:
     if others_up:
         names = [PLATFORM_LABEL[p] for p in others_up]
         verb = "works" if len(names) == 1 else "work"
-        text += f" {' and '.join(names)} still {verb}."
+        joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        text += f" {joined} still {verb}."
     return text
 
 
@@ -423,7 +427,7 @@ async def on_text(
     urls = find_urls(ask.text)
     if not urls:
         await tell(
-            "Send me a link to a YouTube video, Instagram post or Pinterest pin."
+            "Send me a link to a YouTube video, Instagram post, Pinterest pin or X post."
             if not group
             else "Give me a link: <code>/dl &lt;link&gt;</code>, or reply to one with /dl."
         )
@@ -432,7 +436,7 @@ async def on_text(
     try:
         found = detect(urls[0])
     except UnsupportedURL:
-        await tell("I can't handle that link yet. I support YouTube, Instagram and Pinterest.")
+        await tell("I can't handle that link yet. I support YouTube, Instagram, Pinterest and X.")
         return
 
     if group and not gs.allows(found.platform):

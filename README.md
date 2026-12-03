@@ -1,7 +1,7 @@
 # Media Downloader Bot
 
-Telegram bot that takes a YouTube, Instagram or Pinterest link and replies with the video or
-pictures. One gateway, one Redis, one worker per platform; a dead worker (or an open circuit
+Telegram bot that takes a YouTube, Instagram, Pinterest or X (Twitter) link and replies with
+the video or pictures. One gateway, one Redis, one worker per platform; a dead worker (or an open circuit
 breaker) only disables its own platform and the bot says which ones still work. Repeat links
 are served from a Telegram `file_id` cache with no download.
 
@@ -24,6 +24,7 @@ Then message the bot:
 - a YouTube link → a quality menu (sizes shown); pick one or wait 60 s for the best under 48 MB
 - a YouTube link followed by `audio` → audio only, no menu
 - an Instagram post / reel / carousel or a Pinterest pin / board → the media, up to 10 items
+- an X (Twitter) post → its videos, GIFs and photos, up to 10 items
 - `/stats` (admins) → queue depth, success/error counts, cache hit rate, breaker state
 
 In groups the bot acts only when asked — `/dl <link>`, or reply to a message with `/dl` —
@@ -44,7 +45,7 @@ python scripts/loadtest.py      # 50 simulated users, needs a Redis (see docs/lo
 
 Without Docker: run `redis-server`, then in separate shells
 `python -m gateway.main` and `arq workers.youtube.worker.WorkerSettings`
-(same for `instagram` and `pinterest`). `ffmpeg` must be on the PATH for YouTube merges.
+(same for `instagram`, `pinterest` and `twitter`). `ffmpeg` must be on the PATH for YouTube merges.
 
 ## Layout
 

@@ -118,7 +118,7 @@ def from_ytdlp(info: dict, filesize: int | None = None) -> MediaMeta:
 
 
 def from_gallerydl(data: dict, platform: str, fallback_url: str | None = None) -> MediaMeta:
-    """gallery-dl's per-file metadata (`--write-metadata`): Instagram and Pinterest keys."""
+    """gallery-dl's per-file metadata (`--write-metadata`): Instagram, Pinterest and X keys."""
     if platform == "instagram":
         user = data.get("username") or (data.get("owner") or {}).get("username")
         return MediaMeta(
@@ -147,10 +147,42 @@ def from_gallerydl(data: dict, platform: str, fallback_url: str | None = None) -
             comments=_int(data.get("comment_count")),
             description=data.get("description") or None,
         )
+    if platform == "twitter":
+        author = data.get("author") or data.get("user") or {}
+        author = author if isinstance(author, dict) else {}
+        nick = author.get("name")  # gallery-dl: name = @handle, nick = display name
+        tweet_id = data.get("tweet_id")
+        return MediaMeta(
+            title=None,
+            url=f"https://x.com/{nick}/status/{tweet_id}" if nick and tweet_id else fallback_url,
+            uploader=author.get("nick") or nick,
+            uploader_url=f"https://x.com/{nick}" if nick else None,
+            date=_date_from_iso(data.get("date")),
+            likes=_int(data.get("favorite_count")),
+            comments=_int(data.get("reply_count")),
+            description=data.get("content") or None,
+        )
     return MediaMeta(
         title=data.get("title") or None,
         url=fallback_url,
         description=data.get("description") or None,
+    )
+
+
+def from_fxtwitter(tweet: dict, fallback_url: str | None = None) -> MediaMeta:
+    """The `tweet` object of api.fxtwitter.com/status/<id>."""
+    author = tweet.get("author") if isinstance(tweet.get("author"), dict) else {}
+    handle = author.get("screen_name")
+    return MediaMeta(
+        title=None,
+        url=tweet.get("url") or fallback_url,
+        uploader=author.get("name") or handle,
+        uploader_url=f"https://x.com/{handle}" if handle else None,
+        date=_date_from_timestamp(tweet.get("created_timestamp")),
+        views=_int(tweet.get("views")),
+        likes=_int(tweet.get("likes")),
+        comments=_int(tweet.get("replies")),
+        description=tweet.get("text") or None,
     )
 
 

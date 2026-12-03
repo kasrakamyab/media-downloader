@@ -17,6 +17,7 @@ class Platform(StrEnum):
     YOUTUBE = "youtube"
     INSTAGRAM = "instagram"
     PINTEREST = "pinterest"
+    TWITTER = "twitter"  # X; the value stays "twitter" (stable in Redis keys and queues)
 
 
 class Quality(StrEnum):
@@ -45,7 +46,7 @@ class ErrorCode(StrEnum):
 # One-line, user-facing reason per error code. Workers put these in the placeholder message.
 ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.UNSUPPORTED_URL: (
-        "I can't handle that link. Send a YouTube, Instagram or Pinterest URL."
+        "I can't handle that link. Send a YouTube, Instagram, Pinterest or X (Twitter) URL."
     ),
     ErrorCode.PRIVATE: "That content is private, so I can't fetch it.",
     ErrorCode.LOGIN_REQUIRED: (
@@ -72,6 +73,7 @@ QUEUE_NAMES: dict[Platform, str] = {
     Platform.YOUTUBE: "queue:youtube",
     Platform.INSTAGRAM: "queue:instagram",
     Platform.PINTEREST: "queue:pinterest",
+    Platform.TWITTER: "queue:twitter",
 }
 
 # Name of the arq function every worker registers.

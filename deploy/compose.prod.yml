@@ -45,6 +45,13 @@ services:
       REDIS_URL: redis://redis:6379/0
       WORKER_CONCURRENCY: ${PIN_CONCURRENCY:-4}
       LOG_JSON: "true"
+  worker-twitter:
+    <<: *prod
+    build: !reset null
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      WORKER_CONCURRENCY: ${X_CONCURRENCY:-4}
+      LOG_JSON: "true"
 
   caddy:
     <<: *prod
